@@ -1,0 +1,15 @@
+[project]
+name = "ero2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.7",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
+    "numpy>=2.5.5",
+    "pytest>=9.2.0",
+    "scipy>=1.18.1",
+]
