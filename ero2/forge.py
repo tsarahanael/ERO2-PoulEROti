@@ -109,3 +109,35 @@ def estimate_params(period: str) -> ForgeParams:
         mean_arrival_rate_per_s=s["outcomes"]["pipelines"] / (s["window_hours"] * 3600.0),
         slots_per_worker=common["jobs_per_worker"],
     )
+
+
+def hourly_queue_avg(period: str) -> np.ndarray:
+    """Mean number of waiting jobs per hour (NaN where monitoring has no data)."""
+    with open(_period_dir(period) / "queue_hourly.csv", newline="", encoding="utf-8") as f:
+        return np.array([_float(r["queue_avg"]) for r in csv.DictReader(f)])
+
+
+def reconstruct_arrival_times(period: str, seed: int = 0) -> np.ndarray:
+    """Arrival instants (seconds from period start) rebuilt from the forge data.
+
+    Per-minute counts give the burst shape, but counts of 1 to 4 are masked as 0.
+    Each hour is completed to its exact total (``arrivals_per_hour``) by adding
+    the missing jobs to randomly chosen empty minutes of that hour. Instants are
+    then drawn uniformly inside each minute. Only the minute resolution is
+    observed, so the position inside a minute is an assumption.
+    """
+    rng = np.random.default_rng(seed)
+    arr = load_arrivals(period)
+    if arr.bucket_seconds != 60:
+        raise ValueError("Replay needs the per-minute arrivals file.")
+    counts = np.nan_to_num(arr.queued).astype(int).reshape(-1, 60)
+    with open(_period_dir(period) / "queue_hourly.csv", newline="", encoding="utf-8") as f:
+        hourly = np.array([_float(r["arrivals_per_hour"]) for r in csv.DictReader(f)])
+    for h in range(counts.shape[0]):
+        missing = int(hourly[h] - counts[h].sum())
+        if missing > 0:
+            empty = np.flatnonzero(counts[h] == 0)
+            np.add.at(counts[h], rng.choice(empty, size=missing), 1)
+    flat = counts.ravel()
+    minute_of = np.repeat(np.arange(len(flat)), flat)
+    return np.sort(minute_of * 60.0 + rng.uniform(0.0, 60.0, size=len(minute_of)))

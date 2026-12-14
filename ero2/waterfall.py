@@ -22,13 +22,19 @@ Peak servers
 When peak_threshold is set, peak_servers extra stage-1 servers switch on as
 soon as the stage-1 waiting line reaches the threshold, and switch off when
 that line is empty (busy extra servers finish their job first).
+
+Replay and sampling
+-------------------
+arrival_times replaces the Poisson arrivals by a fixed list of arrival
+instants (used to replay observed traffic). sample_interval records the mean
+stage-1 waiting line over consecutive intervals (s1_waiting_series).
 """
 
 from __future__ import annotations
 
 import heapq
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 import numpy as np
 
@@ -46,6 +52,7 @@ class WaterfallResult:
     mean_n: float = 0.0
     mean_queue_length: float = 0.0
     server_utilization: float = 0.0
+    s1_waiting_series: List[float] = field(default_factory=list)
 
     @property
     def sojourn_times(self) -> List[float]:
@@ -107,6 +114,12 @@ class WaterfallSimulator:
     backup_capacity:
         Maximum number of results held in the backup store
         (None = unbounded). A full store yields a blank return.
+    arrival_times:
+        Sorted, non-negative arrival instants. When given, they replace the
+        Poisson arrivals and lambda_ is not used to draw arrivals.
+    sample_interval:
+        When given, the mean stage-1 waiting line is recorded per interval
+        of this length in result.s1_waiting_series.
     """
 
     def __init__(
@@ -121,6 +134,8 @@ class WaterfallSimulator:
         peak_servers: int = 0,
         peak_threshold: Optional[int] = None,
         backup_capacity: Optional[int] = None,
+        arrival_times: Optional[Sequence[float]] = None,
+        sample_interval: Optional[float] = None,
     ) -> None:
         if lambda_ <= 0:
             raise ValueError("lambda_ must be positive.")
@@ -138,6 +153,12 @@ class WaterfallSimulator:
             )
         if backup_capacity is not None and backup_capacity < 0:
             raise ValueError("backup_capacity must be non-negative.")
+        if arrival_times is not None:
+            times = np.asarray(arrival_times, dtype=float)
+            if len(times) and (times[0] < 0 or np.any(np.diff(times) < 0)):
+                raise ValueError("arrival_times must be sorted and non-negative.")
+        if sample_interval is not None and sample_interval <= 0:
+            raise ValueError("sample_interval must be positive.")
 
         self.lambda_ = lambda_
         self.mu_exec = mu_exec
@@ -149,6 +170,8 @@ class WaterfallSimulator:
         self.peak_servers = peak_servers
         self.peak_threshold = peak_threshold
         self.backup_capacity = backup_capacity
+        self.arrival_times = None if arrival_times is None else np.asarray(arrival_times, dtype=float)
+        self.sample_interval = sample_interval
 
     def run(self, duration: float, seed: int = 0) -> WaterfallResult:
         """Run the two-stage waterfall simulation."""
@@ -172,6 +195,10 @@ class WaterfallSimulator:
         area_s1_capacity = 0.0
         area_queue = 0.0
         boosted = False
+        n_bins = (
+            int(np.ceil(duration / self.sample_interval)) if self.sample_interval else 0
+        )
+        s1_area_bins = np.zeros(n_bins)
 
         def n_total() -> int:
             s2_in = len(s2_waiting) + (1 if s2_busy is not None else 0)
@@ -199,6 +226,15 @@ class WaterfallSimulator:
             area_queue += n_waiting() * dt
             area_s1_busy += len(s1_busy) * dt
             area_s1_capacity += s1_capacity() * dt
+            if n_bins and s1_waiting:
+                t = last_t
+                while t < now:
+                    b = min(int(t // self.sample_interval), n_bins - 1)
+                    end = min(now, (b + 1) * self.sample_interval)
+                    if end <= t:
+                        break
+                    s1_area_bins[b] += len(s1_waiting) * (end - t)
+                    t = end
             last_t = now
 
         def start_s1_jobs(now: float) -> None:
@@ -235,7 +271,12 @@ class WaterfallSimulator:
             else:
                 s2_waiting.append(cid)
 
-        schedule(rng.exponential(1.0 / self.lambda_), "arrival", 0)
+        if self.arrival_times is None:
+            schedule(rng.exponential(1.0 / self.lambda_), "arrival", 0)
+        else:
+            for k, t in enumerate(self.arrival_times):
+                if t <= duration:
+                    schedule(float(t), "arrival", k)
         next_cid = 1
 
         while heap:
@@ -249,8 +290,9 @@ class WaterfallSimulator:
                 result.total_arrivals += 1
                 cid = event.client_id
 
-                schedule(now + rng.exponential(1.0 / self.lambda_), "arrival", next_cid)
-                next_cid += 1
+                if self.arrival_times is None:
+                    schedule(now + rng.exponential(1.0 / self.lambda_), "arrival", next_cid)
+                    next_cid += 1
 
                 s1_occupancy = len(s1_waiting) + len(s1_busy)
                 if self.ks is not None and s1_occupancy >= self.ks:
@@ -304,6 +346,10 @@ class WaterfallSimulator:
         accumulate(duration)
         result.mean_n = area_n / duration
         result.mean_queue_length = area_queue / duration
+        if n_bins:
+            widths = np.minimum(self.sample_interval,
+                                duration - np.arange(n_bins) * self.sample_interval)
+            result.s1_waiting_series = (s1_area_bins / widths).tolist()
         result.server_utilization = area_s1_busy / area_s1_capacity
 
         for c in clients.values():

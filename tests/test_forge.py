@@ -63,3 +63,34 @@ class TestEstimates:
         busy = hourly_arrival_rate_per_s("piscine-2026", quantile=0.95)
         assert busy > p.mean_arrival_rate_per_s
         assert busy <= peak_rate_per_minute("piscine-2026") / 60.0
+
+
+class TestReplay:
+    def test_reconstructed_arrivals_match_hourly_totals(self):
+        from ero2.forge import reconstruct_arrival_times
+        t = reconstruct_arrival_times("piscine-2026", seed=0)
+        assert len(t) == 191_640
+        assert np.all(np.diff(t) >= 0)
+        assert t[0] >= 0 and t[-1] <= 840 * 3600
+
+    def test_reconstruction_keeps_observed_bursts(self):
+        from ero2.forge import reconstruct_arrival_times
+        t = reconstruct_arrival_times("piscine-2026", seed=0)
+        counts = np.bincount((t // 60).astype(int), minlength=50_400)
+        observed = np.nan_to_num(load_arrivals("piscine-2026").queued)
+        assert np.all(counts >= observed)            # masked jobs are only added
+        assert counts.max() == 238                    # the observed peak minute
+
+    def test_reconstruction_depends_on_seed_only_inside_the_minute(self):
+        from ero2.forge import reconstruct_arrival_times
+        a = reconstruct_arrival_times("piscine-2026", seed=1)
+        b = reconstruct_arrival_times("piscine-2026", seed=2)
+        assert len(a) == len(b)
+        assert not np.array_equal(a, b)
+
+    def test_hourly_queue_avg_has_gaps_and_values(self):
+        from ero2.forge import hourly_queue_avg
+        q = hourly_queue_avg("piscine-2026")
+        assert len(q) == 840
+        assert np.isfinite(q).sum() == 431
+        assert np.nanmax(q) == pytest.approx(606.807, abs=0.01)

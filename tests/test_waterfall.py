@@ -213,3 +213,52 @@ class TestWaterfallBoundedBackup:
     def test_negative_capacity_raises(self):
         with pytest.raises(ValueError):
             WaterfallSimulator(**self.KW, backup_capacity=-1)
+
+
+class TestWaterfallReplayedArrivals:
+    def test_arrival_times_replace_poisson_arrivals(self):
+        sim = WaterfallSimulator(lambda_=1000.0, mu_exec=10.0, num_servers=2,
+                                 mu_dispatch=10.0, arrival_times=[1.0, 2.0, 3.0])
+        r = sim.run(10.0, SEED)
+        assert r.total_arrivals == 3
+
+    def test_arrivals_after_duration_are_ignored(self):
+        sim = WaterfallSimulator(lambda_=1.0, mu_exec=10.0, num_servers=2,
+                                 mu_dispatch=10.0, arrival_times=[1.0, 2.0, 50.0])
+        assert sim.run(10.0, SEED).total_arrivals == 2
+
+    @pytest.mark.parametrize("times", [[2.0, 1.0], [-1.0, 2.0]])
+    def test_invalid_arrival_times_raise(self, times):
+        with pytest.raises(ValueError):
+            WaterfallSimulator(lambda_=1.0, mu_exec=1.0, arrival_times=times)
+
+    def test_replay_is_deterministic_for_arrivals(self):
+        kw = dict(lambda_=1.0, mu_exec=2.0, num_servers=1, mu_dispatch=5.0,
+                  arrival_times=[0.5 * k for k in range(1, 40)])
+        a = WaterfallSimulator(**kw).run(30.0, 1)
+        b = WaterfallSimulator(**kw).run(30.0, 2)
+        assert a.total_arrivals == b.total_arrivals == 39
+
+
+class TestWaterfallQueueSeries:
+    def test_series_has_one_value_per_interval(self):
+        sim = WaterfallSimulator(lambda_=1.0, mu_exec=2.0, num_servers=1,
+                                 mu_dispatch=5.0, sample_interval=10.0)
+        assert len(sim.run(100.0, SEED).s1_waiting_series) == 10
+
+    def test_series_values_for_a_known_scenario(self):
+        # A server that never finishes: job 1 runs, job 2 waits from t=2 onwards.
+        sim = WaterfallSimulator(lambda_=1.0, mu_exec=1e-9, num_servers=1,
+                                 mu_dispatch=5.0, arrival_times=[1.0, 2.0],
+                                 sample_interval=5.0)
+        series = sim.run(10.0, SEED).s1_waiting_series
+        assert series == pytest.approx([0.6, 1.0])
+
+    def test_no_series_without_interval(self):
+        sim = WaterfallSimulator(lambda_=1.0, mu_exec=2.0, num_servers=1,
+                                 mu_dispatch=5.0)
+        assert sim.run(100.0, SEED).s1_waiting_series == []
+
+    def test_non_positive_interval_raises(self):
+        with pytest.raises(ValueError):
+            WaterfallSimulator(lambda_=1.0, mu_exec=1.0, sample_interval=0.0)
