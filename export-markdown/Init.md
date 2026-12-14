@@ -1,70 +1,8 @@
-```python
-MU_EXEC, MU_DISPATCH, DURATION = 2.0, 3.0, 20_000
-LAMBDA_HIGH, K_SIM = 2.5, 2
-KS, KF = 10, 3
-
-```
-
-
-```python
-import sys
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
-from scipy import stats as sp_stats
-
-from ero2.simulator import MMKSimulator
-from ero2.waterfall import WaterfallSimulator
-from ero2.channels_dams import ChannelsDamsSimulator
-from ero2.montecarlo import run_monte_carlo, run_crn
-from ero2.stats import confidence_interval, cohen_d, gini, jain, check_littles_law
-
-plt.rcParams.update({'figure.dpi': 110, 'font.size': 11})
-SEED = 42
-B    = 50   # Monte Carlo replications
-print(f'Python {sys.version}')
-print('Modules chargés avec succès.')
-```
-
-    Python 3.13.18 (main, Dec 11 2026, 14:13:47) [Clang 23.1.3 ]
-    Modules chargés avec succès.
-
-
----
 ## La moulinette en chiffres
 
 Statistiques réelles du système de correction automatique d'EPITA (MaaS), extraites le 4 décembre 2026 et rangées dans `forge_data/`. Période de référence : la piscine C/UNIX, du 24 août au 28 septembre 2026, qui est la période la plus chargée de l'année.
 
 **Comment la moulinette fonctionne** : un tag poussé est contrôlé (quota, soumissions en cours), cloné et empaqueté, puis placé dans **une file globale sans limite, servie en FIFO**. Les workers viennent chercher les jobs (modèle pull). Un worker est une VM de 8 vCPU et 8 Go ; il exécute plusieurs jobs en parallèle (3 pour un job de 2 CPU et 2048 Mo, ce qui représente 75 % des jobs). Le résultat repart par une chaîne asynchrone (Kafka) dont la durée n'est pas conservée dans les données.
-
-
-```python
-from ero2.forge import (estimate_params, hourly_arrival_rate_per_s, load_arrivals,
-                        load_summary, peak_rate_per_minute)
-from ero2.theory import (erlang_c, mm1_sojourn, mmc_mean_queue_length,
-                         mmc_mean_sojourn, mmc_mean_wait, mmck_blocking,
-                         tandem_mean_sojourn)
-
-PERIODE = 'piscine-2026'
-resume  = load_summary(PERIODE)
-forge   = estimate_params(PERIODE)
-o       = resume['outcomes']
-fmt     = lambda n: f'{n:,.0f}'.replace(',', ' ')
-
-print('=== La moulinette en chiffres (piscine C/UNIX 2026) ===')
-print(f"Tags poussés            : {fmt(o['pushes'])}")
-print(f"Jobs exécutés           : {fmt(o['pipelines'])} (dont {fmt(o['pipelines_rerun'])} relances, "
-      f"{o['pipelines_rerun'] / o['pipelines']:.0%})")
-print(f"Tags refusés avant test : {fmt(o['submission_status']['ERROR'])} "
-      f"({o['submission_status']['ERROR'] / o['pushes']:.1%}) : quota {fmt(o['submission_errors']['QUOTA_EXCEEDED'])}, "
-      f"trop en cours {fmt(o['submission_errors']['MAX_IN_FLIGHT_EXCEEDED'])}")
-print(f"Pic d'arrivées          : {peak_rate_per_minute(PERIODE):.0f} jobs par minute")
-print(f"Pic de jobs en attente  : {fmt(resume['peaks']['queue']['value'])}")
-print(f"Attente moyenne (Little): {forge.mean_wait_s:.0f} s")
-print(f"Exécution moyenne       : {forge.mean_exec_s:.0f} s (conteneur compris)")
-print(f"Taux moyen d'arrivée    : {forge.mean_arrival_rate_per_s * 60:.1f} jobs par minute sur 35 jours")
-print(f"Jobs par worker         : {forge.slots_per_worker} (taille de job la plus fréquente)")
-```
 
     === La moulinette en chiffres (piscine C/UNIX 2026) ===
     Tags poussés            : 178 229
@@ -77,75 +15,9 @@ print(f"Jobs par worker         : {forge.slots_per_worker} (taille de job la plu
     Taux moyen d'arrivée    : 3.8 jobs par minute sur 35 jours
     Jobs par worker         : 3 (taille de job la plus fréquente)
 
-
-
-```python
-def jours_depuis_le_debut(periode, seuil=1000):
-    """Totaux journaliers à partir du premier jour dépassant `seuil` jobs."""
-    arr = load_arrivals(periode)
-    q = np.nan_to_num(arr.queued)
-    jours = arr.bucket.astype('datetime64[D]')
-    uniques = np.unique(jours)
-    totaux = np.array([q[jours == d].sum() for d in uniques])
-    debut = int(np.argmax(totaux >= seuil))
-    return np.arange(len(uniques) - debut), totaux[debut:]
-
-def pire_fenetre(serie, largeur=10):
-    """Indice de début et taux moyen (par minute) de la fenêtre la plus chargée."""
-    moy = np.convolve(serie, np.ones(largeur) / largeur, mode='valid')
-    i = int(moy.argmax())
-    return i, float(moy[i])
-
-arr = load_arrivals('piscine-2026')
-pushes = np.nan_to_num(arr.pushes)
-jobs   = np.nan_to_num(arr.queued)
-MU_W   = forge.mu_exec_per_worker
-cap10, cap13 = 10 * MU_W * 60, 13 * MU_W * 60
-
-i_etu, taux_etu_min = pire_fenetre(pushes)   # pic de pushes d'étudiants
-i_rel, taux_rel_min = pire_fenetre(jobs)     # pic de jobs mis en file (toutes origines)
-
-fig, axes = plt.subplots(1, 3, figsize=(16, 4))
-
-# Figure 1 : même périmètre (activités de la piscine), deux années différentes
-for periode, label, couleur in [('piscine-2028', 'Piscine 2025', 'grey'),
-                                ('piscine-2029', 'Piscine 2026', 'firebrick')]:
-    j, t = jours_depuis_le_debut(periode)
-    axes[0].plot(j[:35], t[:35], 'o-', ms=3, label=label, color=couleur)
-axes[0].set_xlabel('Jour depuis le début de la piscine')
-axes[0].set_ylabel('Jobs mis en file par jour')
-axes[0].set_title('Deux piscines, même profil')
-axes[0].legend()
-
-# Figures 2 et 3 : les deux types de rafale
-for ax, i0, serie, titre in [
-    (axes[1], i_etu, pushes, 'Pic des étudiants (pushes)'),
-    (axes[2], i_rel, jobs,   'Relance massive (0 push)'),
-]:
-    fen = slice(i0 - 20, i0 + 40)
-    ax.bar(np.arange(60) - 20, serie[fen], color='steelblue', width=0.9)
-    ax.axhline(cap10, color='black', ls='--', label='capacité de 10 workers')
-    ax.axhline(cap13, color='green', ls=':', label='capacité de 13 workers')
-    heure_paris = arr.bucket[i0] + np.timedelta64(2, 'h')
-    ax.set_xlabel(f'Minutes depuis le {str(heure_paris)[:16].replace("T", " ")} (Paris)')
-    ax.set_ylabel('Arrivées par minute')
-    ax.set_title(titre)
-axes[1].legend(loc='upper left', fontsize=9)
-axes[1].set_ylim(axes[2].get_ylim())
-plt.tight_layout()
-plt.show()
-
-print(f"Capacité d'un worker vu comme un serveur : µ = {MU_W:.3f} job/s ({MU_W * 60:.1f} par minute)")
-print(f'Pic étudiants   : {taux_etu_min:.0f} pushes/min sur 10 min, '
-      f'soit ρ = {taux_etu_min / cap10:.2f} avec 10 workers et {taux_etu_min / cap13:.2f} avec 13')
-print(f'Relance massive : {taux_rel_min:.0f} jobs/min sur 10 min, '
-      f'{pushes[i_rel:i_rel + 13].sum():.0f} push et {jobs[i_rel:i_rel + 13].sum():.0f} jobs sur la rafale')
-```
-
-
     
 ![png](output_4_0.png)
-    
+
 
 
     Capacité d'un worker vu comme un serveur : µ = 0.176 job/s (10.5 par minute)
@@ -167,27 +39,12 @@ Avant d'analyser les cas complexes, on valide le simulateur de base contre les f
 **Paramètres** : λ = 0.5, µ = 1.0, K = 1 → ρ = 0.5  
 **Valeurs théoriques** : E[T] = 1/(µ−λ) = 2.0 s, E[N] = ρ/(1−ρ) = 1.0, utilisation = ρ = 0.5
 
-
-```python
-sim_mm1 = MMKSimulator(lambda_=0.5, mu=1.0)
-r_mm1   = sim_mm1.run(duration=100_000, seed=SEED)
-
-E_T_obs  = np.mean(r_mm1.sojourn_times)
-E_T_theo = 1.0 / (1.0 - 0.5)          # = 2.0
-E_N_obs  = r_mm1.mean_n
-rho      = 0.5
-
-print(f'E[T] observé  : {E_T_obs:.4f}  (théorique : {E_T_theo:.4f})')
-print(f'E[N] observé  : {E_N_obs:.4f}  (théorique : {rho/(1-rho):.4f})')
-print(f'Utilisation   : {r_mm1.server_utilization:.4f}  (théorique : {rho:.4f})')
-ok = check_littles_law(E_N_obs, lambda_eff=0.5, mean_t=E_T_obs, tol=0.03)
-print(f'Loi de Little (tol 3%) : {"✓ validée" if ok else "✗ violée"}')
 ```
-
     E[T] observé  : 2.0199  (théorique : 2.0000)
     E[N] observé  : 1.0121  (théorique : 1.0000)
     Utilisation   : 0.5056  (théorique : 0.5000)
     Loi de Little (tol 3%) : ✓ validée
+```
 
 
 ## Validation préliminaire (suite) - Waterfall contre la théorie
@@ -202,48 +59,6 @@ Un simulateur n'est utile que s'il retrouve les résultats connus. On compare do
 | Taux de pages blanches | M/M/1/kf alimentée par la sortie de M/M/c/K | approchée (sortie non poissonnienne) |
 | Effet du back-up | pas de formule fermée | simulation seule |
 
-
-```python
-DUREE_VALID = 20_000
-
-def contient(ic, valeur):
-    return 'oui' if ic[0] <= valeur <= ic[1] else 'non'
-
-# 1) Files infinies : E[T] et nombre moyen de tags en attente
-LAM, MU_E, C, MU_D = 1.5, 2.0, 3, 3.0
-mc = run_monte_carlo(WaterfallSimulator(lambda_=LAM, mu_exec=MU_E, num_servers=C, mu_dispatch=MU_D),
-                     DUREE_VALID, B=B, base_seed=0)
-th_T  = tandem_mean_sojourn(LAM, MU_E, C, MU_D)
-rho2  = LAM / MU_D
-th_Lq = mmc_mean_queue_length(C, LAM, MU_E) + rho2 ** 2 / (1 - rho2)
-ic_Lq = confidence_interval([s.mean_queue_length for s in mc.replications])
-
-print('--- Files infinies (λ=1.5, µ=2, K=3, µ_dispatch=3) ---')
-print(f'E[T]  simulé {mc.mean_sojourn:.4f}  IC95 [{mc.ci_low:.4f}, {mc.ci_high:.4f}]  théorie {th_T:.4f}  '
-      f'théorie dans l\'IC : {contient((mc.ci_low, mc.ci_high), th_T)}')
-print(f'Lq    simulé {mc.mean_queue_length:.4f}  IC95 [{ic_Lq[0]:.4f}, {ic_Lq[1]:.4f}]  théorie {th_Lq:.4f}  '
-      f'théorie dans l\'IC : {contient(ic_Lq, th_Lq)}')
-
-# 2) Étape 1 finie : taux de refus
-mc_r = run_monte_carlo(WaterfallSimulator(lambda_=2.5, mu_exec=2.0, num_servers=2, mu_dispatch=50.0, ks=5),
-                       DUREE_VALID, B=B, base_seed=0)
-th_rej = mmck_blocking(c=2, K=5, a=2.5 / 2.0)
-ic_rej = confidence_interval([s.rejection_rate for s in mc_r.replications])
-print('\n--- Étape 1 finie (λ=2.5, µ=2, K=2, ks=5) ---')
-print(f'Refus simulé {mc_r.mean_rejection_rate:.4f}  IC95 [{ic_rej[0]:.4f}, {ic_rej[1]:.4f}]  '
-      f'théorie {th_rej:.4f}  théorie dans l\'IC : {contient(ic_rej, th_rej)}')
-
-# 3) Pages blanches sans back-up : approximation
-LAM3, KS3, KF3 = 2.5, 10, 3
-mc_b = run_monte_carlo(WaterfallSimulator(lambda_=LAM3, mu_exec=2.0, num_servers=2, mu_dispatch=3.0,
-                                          ks=KS3, kf=KF3), DUREE_VALID, B=B, base_seed=0)
-lam_eff = LAM3 * (1 - mmck_blocking(2, KS3, LAM3 / 2.0))
-th_blank = mmck_blocking(1, KF3, lam_eff / 3.0)
-ic_b = confidence_interval([s.blank_rate for s in mc_b.replications])
-print('\n--- Pages blanches sans back-up (approximation M/M/1/kf) ---')
-print(f'Blanches simulé {mc_b.mean_blank_rate:.4f}  IC95 [{ic_b[0]:.4f}, {ic_b[1]:.4f}]  '
-      f'approximation {th_blank:.4f}  écart relatif {abs(th_blank - mc_b.mean_blank_rate) / mc_b.mean_blank_rate:.1%}')
-```
 
     --- Files infinies (λ=1.5, µ=2, K=3, µ_dispatch=3) ---
     E[T]  simulé 1.1763  IC95 [1.1729, 1.1797]  théorie 1.1765  théorie dans l'IC : oui
@@ -280,49 +95,6 @@ Le modèle Waterfall représente la moulinette comme deux files séquentielles :
 
 **Hypothèse** : files sans capacité limite (ks = kf = ∞).  
 On analyse le comportement du temps de séjour en fonction du nombre de serveurs K et du taux d'arrivée λ.
-
-
-```python
-# Paramètres de référence
-MU_EXEC     = 2.0   # taux de service exécution (par serveur)
-MU_DISPATCH = 3.0   # taux de service dispatch
-DURATION    = 20_000
-
-# Balayage sur K (nb de serveurs d'exécution) pour λ fixé
-lambda_ref = 1.5
-K_values   = [1, 2, 3, 4, 5]
-
-results_K = {}
-for K in K_values:
-    sim = WaterfallSimulator(lambda_=lambda_ref, mu_exec=MU_EXEC,
-                             num_servers=K, mu_dispatch=MU_DISPATCH)
-    mc  = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-    results_K[K] = mc
-
-means = [results_K[K].mean_sojourn for K in K_values]
-ci_lo = [results_K[K].ci_low       for K in K_values]
-ci_hi = [results_K[K].ci_high      for K in K_values]
-errs  = [(m-l, h-m) for m,l,h in zip(means, ci_lo, ci_hi)]
-
-fig, ax = plt.subplots(figsize=(7,4))
-ax.errorbar(K_values, means,
-            yerr=[[e[0] for e in errs],[e[1] for e in errs]],
-            fmt='o-', capsize=5)
-ax.set_xlabel('Nombre de serveurs K')
-ax.set_ylabel('Temps de séjour moyen E[T]')
-ax.set_title(f'Waterfall (files ∞) - E[T] vs K  (λ={lambda_ref}, µ_exec={MU_EXEC})')
-ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
-
-print('K  |  E[T]    |  IC 95%')
-print('---|---------|------------------')
-for K in K_values:
-    mc = results_K[K]
-    print(f'{K:2d} |  {mc.mean_sojourn:.4f}  |  [{mc.ci_low:.4f}, {mc.ci_high:.4f}]')
-```
-
-
     
 ![png](output_13_0.png)
     
@@ -342,39 +114,6 @@ for K in K_values:
 Le graphe ci-dessus montre la décroissance du temps de séjour moyen quand K augmente. Le gain marginal diminue au-delà de K=3 : c'est le goulot d'étranglement qui se déplace de l'étape d'exécution vers l'étape de dispatch.
 
 **Condition de stabilité** : pour chaque configuration, on doit vérifier ρ_exec = λ/(K·µ_exec) < 1 et ρ_dispatch = λ_sortie/µ_dispatch < 1. Avec µ_dispatch = 3.0 et λ_sortie ≈ λ, la stabilité de l'étape 2 impose λ < 3.0, ce qui est satisfait ici.
-
-
-```python
-# Balayage sur λ pour K=2 fixé - seuil de stabilité
-K_ref    = 2
-lambdas  = np.linspace(0.5, 3.8, 15)
-means_lam, ci_lo_lam, ci_hi_lam = [], [], []
-
-for lam in lambdas:
-    sim = WaterfallSimulator(lambda_=lam, mu_exec=MU_EXEC,
-                             num_servers=K_ref, mu_dispatch=MU_DISPATCH)
-    mc  = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-    means_lam.append(mc.mean_sojourn)
-    ci_lo_lam.append(mc.ci_low)
-    ci_hi_lam.append(mc.ci_high)
-
-fig, ax = plt.subplots(figsize=(7,4))
-ax.fill_between(lambdas, ci_lo_lam, ci_hi_lam, alpha=0.3, label='IC 95%')
-ax.plot(lambdas, means_lam, 'o-', label='E[T] observé')
-ax.axvline(K_ref * MU_EXEC, color='red', linestyle='--',
-           label=f'ρ_exec=1 (λ={K_ref*MU_EXEC})')
-ax.axvline(MU_DISPATCH, color='orange', linestyle='--',
-           label=f'ρ_dispatch=1 (λ={MU_DISPATCH})')
-ax.set_xlabel('Taux d\'arrivée λ')
-ax.set_ylabel('E[T]')
-ax.set_title(f'Waterfall (files ∞) - E[T] vs λ  (K={K_ref})')
-ax.legend()
-ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
-```
-
-
     
 ![png](output_15_0.png)
     
@@ -419,49 +158,6 @@ On introduit ks (capacité de la file d'exécution) et kf (capacité de la file 
 
 **La différence** : un refus est un échec **visible et bon marché**, une page blanche est un échec **silencieux et coûteux**. Les deux taux n'ont pas le même dénominateur et ne s'additionnent pas.
 
-
-```python
-# Impact de ks et kf sur les taux de refus et de page blanche
-LAMBDA_HIGH = 2.5
-K_SIM       = 2
-ks_values   = [2, 5, 10, 20, 50]
-kf_values   = [2, 5, 10, 20, 50]
-
-# Balayage sur ks, kf fixé
-rej_rates, blank_rates = [], []
-KF_FIXED = 10
-
-for ks in ks_values:
-    sim = WaterfallSimulator(lambda_=LAMBDA_HIGH, mu_exec=MU_EXEC,
-                             num_servers=K_SIM, mu_dispatch=MU_DISPATCH,
-                             ks=ks, kf=KF_FIXED)
-    mc = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-    rej_rates.append(mc.mean_rejection_rate)
-    blank_rates.append(mc.mean_blank_rate)
-
-fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-axes[0].plot(ks_values, rej_rates, 'o-', color='steelblue')
-axes[0].set_xlabel('Capacité ks (file exécution)')
-axes[0].set_ylabel('Taux de refus')
-axes[0].set_title(f'Taux de refus vs ks  (kf={KF_FIXED}, λ={LAMBDA_HIGH})')
-axes[0].grid(True, alpha=0.4)
-
-axes[1].plot(ks_values, blank_rates, 'o-', color='firebrick')
-axes[1].set_xlabel('Capacité ks (file exécution)')
-axes[1].set_ylabel('Taux de pages blanches')
-axes[1].set_title(f'Taux de pages blanches vs ks  (kf={KF_FIXED}, λ={LAMBDA_HIGH})')
-axes[1].grid(True, alpha=0.4)
-
-plt.tight_layout()
-plt.show()
-
-print('ks | Taux refus | Taux page blanche')
-print('---|-----------|-------------------')
-for ks, r, b in zip(ks_values, rej_rates, blank_rates):
-    print(f'{ks:3d} |   {r:.4f}   |      {b:.4f}')
-```
-
-
     
 ![png](output_20_0.png)
     
@@ -494,39 +190,6 @@ Un back-up des résultats est mis en place **en amont de l'envoi vers la file de
 - **Back-up aléatoire** (`0 < backup_prob < 1`) : seule une fraction des résultats est sauvegardée. Les autres restent exposés à la perte si kf est plein.
 
 
-```python
-KS, KF = 10, 3  # files finies, kf petit pour forcer des pages blanches
-probs   = [0.0, 0.25, 0.5, 0.75, 1.0]
-
-blank_by_prob = []
-sojourn_by_prob = []
-
-for p in probs:
-    sim = WaterfallSimulator(lambda_=LAMBDA_HIGH, mu_exec=MU_EXEC,
-                             num_servers=K_SIM, mu_dispatch=MU_DISPATCH,
-                             ks=KS, kf=KF, backup_prob=p)
-    mc = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-    blank_by_prob.append(mc.mean_blank_rate)
-    sojourn_by_prob.append(mc.mean_sojourn)
-
-fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-axes[0].plot(probs, blank_by_prob, 'o-', color='firebrick')
-axes[0].set_xlabel('Probabilité de back-up')
-axes[0].set_ylabel('Taux de pages blanches')
-axes[0].set_title('Effet du back-up sur les pages blanches')
-axes[0].grid(True, alpha=0.4)
-
-axes[1].plot(probs, sojourn_by_prob, 'o-', color='steelblue')
-axes[1].set_xlabel('Probabilité de back-up')
-axes[1].set_ylabel('E[T] moyen')
-axes[1].set_title('Effet du back-up sur le temps de séjour')
-axes[1].grid(True, alpha=0.4)
-
-plt.tight_layout()
-plt.show()
-```
-
-
     
 ![png](output_23_0.png)
     
@@ -550,36 +213,6 @@ plt.show()
 ### Analyse 1.3 (suite) - On fait varier p : deux métriques qui s'opposent
 
 Ici **seule la probabilité de back-up p varie** ; tout le reste est fixé (λ, µ, K, ks, kf). Trois indicateurs sont suivis, dont le **nombre moyen de tags en attente** (étape 1, étape 2 et stock de back-up).
-
-
-```python
-probs = [0.0, 0.25, 0.5, 0.75, 1.0]
-res_p = {}
-for p in probs:
-    sim = WaterfallSimulator(lambda_=LAMBDA_HIGH, mu_exec=MU_EXEC, num_servers=K_SIM,
-                             mu_dispatch=MU_DISPATCH, ks=KS, kf=KF, backup_prob=p)
-    res_p[p] = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-
-fig, axes = plt.subplots(1, 3, figsize=(15, 4))
-axes[0].plot(probs, [res_p[p].mean_blank_rate for p in probs], 'o-', color='firebrick')
-axes[0].set_ylabel('Taux de pages blanches')
-errs = [(res_p[p].mean_sojourn - res_p[p].ci_low, res_p[p].ci_high - res_p[p].mean_sojourn) for p in probs]
-axes[1].errorbar(probs, [res_p[p].mean_sojourn for p in probs], yerr=np.array(errs).T,
-                 fmt='o-', color='steelblue', capsize=3)
-axes[1].set_ylabel('Temps de séjour moyen E[T]')
-axes[2].plot(probs, [res_p[p].mean_queue_length for p in probs], 'o-', color='darkorange')
-axes[2].set_ylabel('Nombre moyen de tags en attente')
-for ax in axes:
-    ax.set_xlabel('Probabilité de back-up p')
-    ax.grid(alpha=0.3)
-plt.tight_layout()
-plt.show()
-
-print(f"{'p':>5} {'blanches':>9} {'E[T]':>8} {'tags en attente':>16}")
-for p in probs:
-    r = res_p[p]
-    print(f'{p:5.2f} {r.mean_blank_rate:9.4f} {r.mean_sojourn:8.3f} {r.mean_queue_length:16.3f}')
-```
 
 
     
@@ -625,43 +258,6 @@ Augmenter p remplace donc des séjours courts mais ratés par des séjours longs
 On compare cette courbe à celle du back-up aléatoire (p variable). À taux de pages blanches égal, le meilleur modèle est celui qui a le plus faible temps de séjour et le moins de tags en attente.
 
 
-```python
-capacites = [0, 1, 2, 5, 10, 20, None]
-res_c = {}
-for cap in capacites:
-    sim = WaterfallSimulator(lambda_=LAMBDA_HIGH, mu_exec=MU_EXEC, num_servers=K_SIM,
-                             mu_dispatch=MU_DISPATCH, ks=KS, kf=KF,
-                             backup_prob=1.0, backup_capacity=cap)
-    res_c[cap] = run_monte_carlo(sim, DURATION, B=B, base_seed=0)
-
-fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
-for ax, metrique, etiquette in [(axes[0], 'mean_sojourn', 'Temps de séjour moyen E[T]'),
-                                (axes[1], 'mean_queue_length', 'Nombre moyen de tags en attente')]:
-    x_p = [res_p[p].mean_blank_rate for p in probs]
-    y_p = [getattr(res_p[p], metrique) for p in probs]
-    x_c = [res_c[c].mean_blank_rate for c in capacites]
-    y_c = [getattr(res_c[c], metrique) for c in capacites]
-    ax.plot(x_p, y_p, 'o-', color='grey', label='back-up aléatoire (p varie)')
-    ax.plot(x_c, y_c, 's-', color='firebrick', label='stock borné (p = 1, capacité varie)')
-    for p, x, y in zip(probs, x_p, y_p):
-        ax.annotate(f'p={p:g}', (x, y), textcoords='offset points', xytext=(5, 5), fontsize=8, color='grey')
-    for c, x, y in zip(capacites, x_c, y_c):
-        ax.annotate('∞' if c is None else f'cap={c}', (x, y), textcoords='offset points',
-                    xytext=(5, -12), fontsize=8, color='firebrick')
-    ax.set_xlabel('Taux de pages blanches')
-    ax.set_ylabel(etiquette)
-    ax.grid(alpha=0.3)
-axes[0].legend()
-plt.tight_layout()
-plt.show()
-
-print(f"{'capacité':>9} {'blanches':>9} {'E[T]':>8} {'tags en attente':>16}")
-for c in capacites:
-    r = res_c[c]
-    print(f"{'∞' if c is None else c:>9} {r.mean_blank_rate:9.4f} {r.mean_sojourn:8.3f} {r.mean_queue_length:16.3f}")
-```
-
-
     
 ![png](output_29_0.png)
     
@@ -694,49 +290,6 @@ for c in capacites:
 
 ## Cas 1.4 - Temps de séjour moyen et variance empirique
 
-
-```python
-# Configuration de référence avec back-up systématique
-sim_ref = WaterfallSimulator(
-    lambda_=1.5, mu_exec=MU_EXEC, num_servers=3,
-    mu_dispatch=MU_DISPATCH, ks=20, kf=10, backup_prob=1.0
-)
-
-mc_ref = run_monte_carlo(sim_ref, DURATION, B=B, base_seed=0)
-
-sojourns_all = []
-variances    = []
-for rep in mc_ref.replications:
-    variances.append(rep.variance_sojourn)
-
-mean_var = np.mean(variances)
-ci_var   = confidence_interval(variances)
-
-print('=== Temps de séjour (B=50 réplications) ===')
-print(f'E[T] moyen             : {mc_ref.mean_sojourn:.4f}')
-print(f'IC 95% sur E[T]        : [{mc_ref.ci_low:.4f}, {mc_ref.ci_high:.4f}]')
-print(f'Écart-type inter-rép.  : {mc_ref.std_sojourn:.4f}')
-print()
-print('=== Variance empirique intra-simulation ===')
-print(f'Var[T] moyenne         : {mean_var:.4f}')
-print(f'IC 95% sur Var[T]      : [{ci_var[0]:.4f}, {ci_var[1]:.4f}]')
-
-# Distribution des temps de séjour sur une réplication longue
-r_long = sim_ref.run(duration=100_000, seed=SEED)
-st = r_long.sojourn_times
-
-fig, ax = plt.subplots(figsize=(7, 4))
-ax.hist(st, bins=60, density=True, alpha=0.7, color='steelblue', label='Distribution observée')
-ax.axvline(np.mean(st), color='red', linestyle='--', label=f'E[T]={np.mean(st):.2f}')
-ax.set_xlabel('Temps de séjour T')
-ax.set_ylabel('Densité')
-ax.set_title('Distribution du temps de séjour - Waterfall (cas 1.4)')
-ax.legend()
-ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
-```
-
     === Temps de séjour (B=50 réplications) ===
     E[T] moyen             : 1.1764
     IC 95% sur E[T]        : [1.1728, 1.1799]
@@ -767,31 +320,6 @@ On passe en **secondes** et on utilise les paramètres mesurés : 10 workers de 
 
 **Étape 1 : le régime stationnaire.** Si l'on prend le taux d'arrivée moyen, M/M/c prédit-il les 59 s d'attente mesurées ?
 
-
-```python
-SLOTS   = forge.slots_per_worker
-mu_slot = 1.0 / forge.mean_exec_s
-
-charges = {
-    'moyenne (35 jours)':        forge.mean_arrival_rate_per_s,
-    'heure chargée (p95)':       hourly_arrival_rate_per_s(PERIODE, 0.95),
-    'heure très chargée (p99)':  hourly_arrival_rate_per_s(PERIODE, 0.99),
-    'pic étudiants (10 min)':    taux_etu_min / 60,
-    'relance massive (10 min)':  taux_rel_min / 60,
-}
-
-print(f'Attente observée (Little, toute la moulinette) : {forge.mean_wait_s:.0f} s\n')
-print(f"{'charge':28} {'λ (jobs/s)':>10} {'ρ (10 w.)':>10} {'10 workers':>12} {'13 workers':>12}")
-for nom, lam in charges.items():
-    cellules = []
-    for c in (10, 13):
-        try:
-            cellules.append(f'{mmc_mean_wait(c, lam, MU_W):10.2f} s')
-        except ValueError:
-            cellules.append('instable')
-    print(f'{nom:28} {lam:10.3f} {lam / (10 * MU_W):10.2f} {cellules[0]:>12} {cellules[1]:>12}')
-```
-
     Attente observée (Little, toute la moulinette) : 59 s
     
     charge                       λ (jobs/s)  ρ (10 w.)   10 workers   13 workers
@@ -808,49 +336,6 @@ for nom, lam in charges.items():
 - la **relance massive** (jobs relancés sans push, par exemple après la correction d'une test-suite).
 
 Scénarios comparés : 10 workers, 13 workers fixes, 10 workers plus 3 workers de pic (seuil de 20 jobs en attente).
-
-
-```python
-DUREE_RAFALE = 600
-scenarios = {
-    '10 workers':       dict(num_servers=10),
-    '13 workers fixes': dict(num_servers=13),
-    '10 + 3 de pic':    dict(num_servers=10, peak_servers=3, peak_threshold=20),
-}
-rafales = {'Pic étudiants': taux_etu_min / 60, 'Relance massive': taux_rel_min / 60}
-
-res_r = {}
-for nom_r, lam in rafales.items():
-    for nom_s, kw in scenarios.items():
-        sim = WaterfallSimulator(lambda_=lam, mu_exec=MU_W, mu_dispatch=50.0, **kw)
-        res_r[nom_r, nom_s] = run_monte_carlo(sim, DUREE_RAFALE, B=B, base_seed=0)
-
-def attente(r):   # séjour moins service moins renvoi
-    return r.mean_sojourn - 1.0 / MU_W - 1.0 / 50.0
-
-print(f"{'rafale':16} {'scénario':18} {'attente moyenne':>16} {'tags en attente':>16} {'utilisation':>12}")
-for (nom_r, nom_s), r in res_r.items():
-    print(f'{nom_r:16} {nom_s:18} {attente(r):14.1f} s {r.mean_queue_length:16.1f} {r.mean_utilization:12.2f}')
-
-fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-x = np.arange(len(rafales))
-largeur = 0.27
-couleurs = ['grey', 'seagreen', 'steelblue']
-for k, (nom_s, couleur) in enumerate(zip(scenarios, couleurs)):
-    axes[0].bar(x + (k - 1) * largeur, [attente(res_r[n, nom_s]) for n in rafales],
-                largeur, label=nom_s, color=couleur)
-    axes[1].bar(x + (k - 1) * largeur, [res_r[n, nom_s].mean_queue_length for n in rafales],
-                largeur, label=nom_s, color=couleur)
-axes[0].set_ylabel('Attente moyenne en file (s)')
-axes[1].set_ylabel('Nombre moyen de tags en attente')
-for ax in axes:
-    ax.set_xticks(x, list(rafales))
-    ax.grid(axis='y', alpha=0.3)
-axes[0].axhline(forge.mean_wait_s, color='firebrick', ls='--', label=f'attente observée ({forge.mean_wait_s:.0f} s)')
-axes[0].legend(fontsize=9)
-plt.tight_layout()
-plt.show()
-```
 
     rafale           scénario            attente moyenne  tags en attente  utilisation
     Pic étudiants    10 workers                   62.1 s            139.9         0.99
@@ -911,44 +396,6 @@ Les deux populations partagent K serveurs d'exécution et un seul serveur de dis
 
 ## Cas 2.1 - Variations de temps de séjour par population
 
-
-```python
-CD_BASE = dict(
-    lambda_ing=3.0, mu_ing=2.0,
-    lambda_prepa=0.5, mu_prepa=0.5,
-    num_servers=5, mu_dispatch=6.0,
-)
-
-sim_cd = ChannelsDamsSimulator(**CD_BASE)
-r_cd   = sim_cd.run(duration=50_000, seed=SEED)
-
-means_pop = r_cd.per_population_mean_sojourn
-sojourn_ing   = r_cd.per_population_sojourn.get('ING',   [])
-sojourn_prepa = r_cd.per_population_sojourn.get('PREPA', [])
-
-print(f'E[T] ING   : {means_pop["ING"]:.4f}')
-print(f'E[T] PREPA : {means_pop["PREPA"]:.4f}')
-f = r_cd.fairness()
-print(f'Gini  : {f["gini"]:.4f}  (0=équité parfaite)')
-print(f'Jain  : {f["jain"]:.4f}  (1=équité parfaite)')
-
-fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-for ax, st, label, color in [
-    (axes[0], sojourn_ing,   'ING',   'steelblue'),
-    (axes[1], sojourn_prepa, 'PREPA', 'darkorange'),
-]:
-    ax.hist(st, bins=50, density=True, alpha=0.7, color=color)
-    ax.axvline(np.mean(st), color='red', linestyle='--',
-               label=f'E[T]={np.mean(st):.2f}')
-    ax.set_title(f'Distribution T - {label}')
-    ax.set_xlabel('Temps de séjour')
-    ax.set_ylabel('Densité')
-    ax.legend()
-    ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
-```
-
     E[T] ING   : 0.9500
     E[T] PREPA : 2.4461
     Gini  : 0.2203  (0=équité parfaite)
@@ -973,29 +420,6 @@ Un blocage cyclique est introduit : la moulinette est **ouverte pendant tb**, pu
 Pendant la fermeture, toutes les arrivées sont rejetées.
 
 
-```python
-tb_values = [2.0, 5.0, 10.0, 20.0]
-
-results_gate = {}
-for tb in tb_values:
-    sim = ChannelsDamsSimulator(**CD_BASE, gate_tb=tb)
-    mc  = run_monte_carlo(sim, duration=20_000, B=B, base_seed=0)
-    results_gate[tb] = mc
-
-# Référence sans porte
-sim_no_gate = ChannelsDamsSimulator(**CD_BASE, gate_tb=None)
-mc_no_gate  = run_monte_carlo(sim_no_gate, duration=20_000, B=B, base_seed=0)
-
-print(f'Sans porte : E[T]={mc_no_gate.mean_sojourn:.4f}, ')
-print(f'            taux refus={mc_no_gate.mean_rejection_rate:.4f}')
-print()
-print('tb    | E[T]   | IC 95%                  | Taux refus')
-print('------|--------|-------------------------|------------')
-for tb in tb_values:
-    mc = results_gate[tb]
-    print(f'{tb:5.1f} | {mc.mean_sojourn:.4f} | [{mc.ci_low:.4f}, {mc.ci_high:.4f}] | {mc.mean_rejection_rate:.4f}')
-```
-
     Sans porte : E[T]=1.1646, 
                 taux refus=0.0000
     
@@ -1006,49 +430,14 @@ for tb in tb_values:
      10.0 | 1.1033 | [1.1010, 1.1057] | 0.3332
      20.0 | 1.1335 | [1.1306, 1.1364] | 0.3328
 
-
-
-```python
-# Comparaison CRN : sans porte vs avec porte (tb=5)
-sim_gate = ChannelsDamsSimulator(**CD_BASE, gate_tb=5.0)
-crn = run_crn(sim_no_gate, sim_gate, duration=20_000, B=B, base_seed=0)
-
-print('=== Comparaison CRN : sans porte vs porte (tb=5) ===')
-print(f'Δ moyen      : {crn.mean_diff:.4f}')
-print(f'IC 95% (Δ)   : [{crn.ci_low:.4f}, {crn.ci_high:.4f}]')
-print(f'Cohen\'s d    : {crn.cohen_d:.4f}')
-print(f'Significatif : {crn.significant}')
-
-# Interprétation Cohen's d
-d = abs(crn.cohen_d)
-if   d < 0.2: interp = 'négligeable'
-elif d < 0.5: interp = 'petit'
-elif d < 0.8: interp = 'moyen'
-else:         interp = 'large'
-print(f'Taille d\'effet : {interp}')
-
-# Visualisation des différences D_b
-fig, ax = plt.subplots(figsize=(7, 4))
-ax.hist(crn.differences, bins=15, color='steelblue', alpha=0.7, edgecolor='white')
-ax.axvline(0, color='red', linestyle='--', label='0 (aucune différence)')
-ax.axvline(crn.ci_low,  color='orange', linestyle=':', label='IC 95%')
-ax.axvline(crn.ci_high, color='orange', linestyle=':')
-ax.set_xlabel('D_b = E[T]_porte − E[T]_sans_porte')
-ax.set_ylabel('Fréquence')
-ax.set_title('Distribution des différences CRN (tb=5)')
-ax.legend()
-ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
 ```
-
     === Comparaison CRN : sans porte vs porte (tb=5) ===
     Δ moyen      : -0.1005
     IC 95% (Δ)   : [-0.1031, -0.0979]
     Cohen's d    : -13.6456
     Significatif : True
     Taille d'effet : large
-
+```
 
 
     
@@ -1074,32 +463,6 @@ Modélisation : file ING et file PREPA séparées; le prochain job servi est le 
 On compare ce modèle (simulé par un Waterfall avec λ_eff réduit pour ING) contre le modèle avec porte, par CRN.
 
 
-```python
-# Proxy pour l'architecture à priorités :
-# PREPA prioritaire ≈ réduire le λ_eff de ING par un facteur de charge
-# (simulation exacte d'une file à priorités dépasse le scope du cours,
-#  mais on peut comparer trois scénarios via CRN)
-
-scenarios = {
-    'Sans porte'    : ChannelsDamsSimulator(**CD_BASE, gate_tb=None),
-    'Porte tb=5'    : ChannelsDamsSimulator(**CD_BASE, gate_tb=5.0),
-    'Porte tb=10'   : ChannelsDamsSimulator(**CD_BASE, gate_tb=10.0),
-    'Plus de serveurs (K=8)' : ChannelsDamsSimulator(**{**CD_BASE, 'num_servers': 8}),
-}
-
-print('Scénario               | E[T]   | IC 95%                  | Rejet  | Gini   | Jain')
-print('-----------------------|--------|-------------------------|--------|--------|------')
-
-scenario_means = {}
-for name, sim in scenarios.items():
-    r  = sim.run(duration=50_000, seed=SEED)
-    mc = run_monte_carlo(sim, duration=10_000, B=B, base_seed=0)
-    f  = r.fairness()
-    scenario_means[name] = mc.mean_sojourn
-    print(f'{name:<23} | {mc.mean_sojourn:.4f} | [{mc.ci_low:.4f}, {mc.ci_high:.4f}] | '
-          f'{mc.mean_rejection_rate:.4f} | {f["gini"]:.4f} | {f["jain"]:.4f}')
-```
-
     Scénario               | E[T]   | IC 95%                  | Rejet  | Gini   | Jain
     -----------------------|--------|-------------------------|--------|--------|------
     Sans porte              | 1.1670 | [1.1634, 1.1707] | 0.0000 | 0.2203 | 0.8375
@@ -1107,28 +470,6 @@ for name, sim in scenarios.items():
     Porte tb=10             | 1.1055 | [1.1016, 1.1094] | 0.3329 | 0.2249 | 0.8317
     Plus de serveurs (K=8)  | 1.1157 | [1.1126, 1.1188] | 0.0000 | 0.2247 | 0.8319
 
-
-
-```python
-# Frontier de Pareto : (taux de rejet, E[T]) par scénario
-pareto_data = []
-for name, sim in scenarios.items():
-    mc = run_monte_carlo(sim, duration=10_000, B=B, base_seed=0)
-    pareto_data.append((name, mc.mean_rejection_rate, mc.mean_sojourn))
-
-fig, ax = plt.subplots(figsize=(8, 5))
-for name, rej, soj in pareto_data:
-    ax.scatter(rej, soj, s=100, zorder=5)
-    ax.annotate(name, (rej, soj), textcoords='offset points',
-                xytext=(5, 5), fontsize=9)
-
-ax.set_xlabel('Taux de rejet')
-ax.set_ylabel('Temps de séjour moyen E[T]')
-ax.set_title('Frontière de Pareto - compromis rejet / temps de séjour')
-ax.grid(True, alpha=0.4)
-plt.tight_layout()
-plt.show()
-```
 
 ### Analyse 2.3 - Recommandation finale
 
@@ -1156,8 +497,3 @@ Si la contrainte est budgétaire, une **file à priorités non-préemptive** pou
 | 2.1 | - | Gini, Jain | Inéquité intrinsèque sans mécanisme de priorité |
 | 2.2 | tb | E[T], rejet | tb≈5-10s ; surveiller le taux de rejet |
 | 2.3 | K | Pareto (rejet, E[T]) | K=8 Pareto-dominant ; file à priorités si budget contraint |
-
-
-```python
-
-```
