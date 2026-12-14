@@ -1,4 +1,4 @@
-"""Tests for ero2.channels_dams — ChannelsDamsSimulator."""
+"""Tests for ero2.channels_dams - ChannelsDamsSimulator."""
 
 import numpy as np
 import pytest
@@ -16,7 +16,7 @@ BASE = dict(
 
 
 class TestChannelsDamsBaseline:
-    """Case 2.1 — no gate, two populations."""
+    """Case 2.1 - no gate, two populations."""
 
     def test_both_populations_present(self):
         sim = ChannelsDamsSimulator(**BASE)
@@ -57,7 +57,7 @@ class TestChannelsDamsBaseline:
 
 
 class TestChannelsDamsGate:
-    """Case 2.2 — periodic blocking gate."""
+    """Case 2.2 - periodic blocking gate."""
 
     def test_gate_causes_rejections(self):
         sim = ChannelsDamsSimulator(**BASE, gate_tb=5.0)

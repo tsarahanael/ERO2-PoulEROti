@@ -167,7 +167,7 @@ class MMKSimulator:
             elif event.type == "departure":
                 cid = event.client_id
                 if cid not in busy_servers:
-                    # Stale event from a subclass that cancelled service — skip.
+                    # Stale event from a subclass that cancelled service - skip.
                     continue
 
                 busy_servers.discard(cid)

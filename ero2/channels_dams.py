@@ -4,8 +4,8 @@ Channels-and-Dams queue simulator (Case Study 2).
 Extends the Waterfall model with two student populations sharing the same
 two-stage infrastructure:
 
-  ING   — high arrival rate (λ_ing), shorter service time
-  PREPA — lower arrival rate (λ_prepa), longer service time
+  ING   - high arrival rate (λ_ing), shorter service time
+  PREPA - lower arrival rate (λ_prepa), longer service time
 
 Blocking gate
 -------------

@@ -57,3 +57,4 @@ class Statistics:
     ci_low: float = 0.0   # filled by Monte Carlo runner
     ci_high: float = 0.0  # filled by Monte Carlo runner
     cohen_d: Optional[float] = None
+    mean_queue_length: float = 0.0  # mean number of waiting tags (not in service)

@@ -1,9 +1,9 @@
 """
 Two-stage Waterfall queue simulator (Case Study 1).
 
-Stage 1 — M/M/K(/ks): K execution servers, optional finite capacity ks.
+Stage 1 - M/M/K(/ks): K execution servers, optional finite capacity ks.
            Arrivals that find the queue full are rejected (error to student).
-Stage 2 — M/M/1(/kf): 1 dispatch server, optional finite capacity kf.
+Stage 2 - M/M/1(/kf): 1 dispatch server, optional finite capacity kf.
            Results that find the queue full are blank returns (page blanche),
            unless a backup mechanism is active.
 
@@ -12,8 +12,16 @@ Backup mechanism
 When backup_prob > 0, a result completing stage 1 is saved to a persistent
 backup store before attempting stage-2 insertion. If stage 2 is full, the
 result stays in the store and is retried whenever a stage-2 slot opens.
-backup_prob=1.0 eliminates blank returns entirely; 0 < p < 1 reduces them
-proportionally.
+backup_prob=1.0 eliminates blank returns entirely when the store is unbounded;
+0 < p < 1 reduces them proportionally. A bounded store (backup_capacity) turns
+a result into a blank return when the store is full, which caps the number of
+waiting tags.
+
+Peak servers
+------------
+When peak_threshold is set, peak_servers extra stage-1 servers switch on as
+soon as the stage-1 waiting line reaches the threshold, and switch off when
+that line is empty (busy extra servers finish their job first).
 """
 
 from __future__ import annotations
@@ -36,6 +44,7 @@ class WaterfallResult:
     rejected_count: int = 0
     blank_count: int = 0
     mean_n: float = 0.0
+    mean_queue_length: float = 0.0
     server_utilization: float = 0.0
 
     @property
@@ -63,6 +72,7 @@ class WaterfallResult:
             rejection_rate=rej_rate,
             blank_rate=blank_rate,
             server_utilization=self.server_utilization,
+            mean_queue_length=self.mean_queue_length,
         )
 
 
@@ -89,6 +99,14 @@ class WaterfallSimulator:
         0.0  → no backup
         1.0  → systematic backup (blank returns eliminated)
         0<p<1 → random backup
+    peak_servers:
+        Extra stage-1 servers available during a load peak (default 0).
+    peak_threshold:
+        Stage-1 waiting-line length that switches the peak servers on
+        (None = never). They switch off when the waiting line is empty.
+    backup_capacity:
+        Maximum number of results held in the backup store
+        (None = unbounded). A full store yields a blank return.
     """
 
     def __init__(
@@ -100,6 +118,9 @@ class WaterfallSimulator:
         ks: Optional[int] = None,
         kf: Optional[int] = None,
         backup_prob: float = 0.0,
+        peak_servers: int = 0,
+        peak_threshold: Optional[int] = None,
+        backup_capacity: Optional[int] = None,
     ) -> None:
         if lambda_ <= 0:
             raise ValueError("lambda_ must be positive.")
@@ -109,6 +130,14 @@ class WaterfallSimulator:
             raise ValueError("num_servers must be at least 1.")
         if not 0.0 <= backup_prob <= 1.0:
             raise ValueError("backup_prob must be in [0, 1].")
+        if peak_servers < 0:
+            raise ValueError("peak_servers must be non-negative.")
+        if peak_threshold is not None and (peak_servers < 1 or peak_threshold < 1):
+            raise ValueError(
+                "peak_threshold needs peak_servers >= 1 and a threshold >= 1."
+            )
+        if backup_capacity is not None and backup_capacity < 0:
+            raise ValueError("backup_capacity must be non-negative.")
 
         self.lambda_ = lambda_
         self.mu_exec = mu_exec
@@ -117,6 +146,9 @@ class WaterfallSimulator:
         self.ks = ks
         self.kf = kf
         self.backup_prob = backup_prob
+        self.peak_servers = peak_servers
+        self.peak_threshold = peak_threshold
+        self.backup_capacity = backup_capacity
 
     def run(self, duration: float, seed: int = 0) -> WaterfallResult:
         """Run the two-stage waterfall simulation."""
@@ -137,10 +169,19 @@ class WaterfallSimulator:
         last_t = 0.0
         area_n = 0.0
         area_s1_busy = 0.0
+        area_s1_capacity = 0.0
+        area_queue = 0.0
+        boosted = False
 
         def n_total() -> int:
             s2_in = len(s2_waiting) + (1 if s2_busy is not None else 0)
-            return len(s1_waiting) + len(s1_busy) + s2_in
+            return len(s1_waiting) + len(s1_busy) + s2_in + len(backup_store)
+
+        def n_waiting() -> int:
+            return len(s1_waiting) + len(s2_waiting) + len(backup_store)
+
+        def s1_capacity() -> int:
+            return self.num_servers + (self.peak_servers if boosted else 0)
 
         def s2_occupancy() -> int:
             return len(s2_waiting) + (1 if s2_busy is not None else 0)
@@ -152,11 +193,31 @@ class WaterfallSimulator:
             ev_ctr += 1
 
         def accumulate(now: float) -> None:
-            nonlocal last_t, area_n, area_s1_busy
+            nonlocal last_t, area_n, area_s1_busy, area_s1_capacity, area_queue
             dt = now - last_t
             area_n += n_total() * dt
+            area_queue += n_waiting() * dt
             area_s1_busy += len(s1_busy) * dt
+            area_s1_capacity += s1_capacity() * dt
             last_t = now
+
+        def start_s1_jobs(now: float) -> None:
+            while s1_waiting and len(s1_busy) < s1_capacity():
+                ncid = s1_waiting.pop(0)
+                clients[ncid].service_start_time = now
+                s1_busy.add(ncid)
+                schedule(now + rng.exponential(1.0 / self.mu_exec), "s1_departure", ncid, stage=1)
+
+        def rebalance_s1(now: float) -> None:
+            nonlocal boosted
+            start_s1_jobs(now)
+            if self.peak_threshold is None:
+                return
+            if not boosted and len(s1_waiting) >= self.peak_threshold:
+                boosted = True
+                start_s1_jobs(now)
+            elif boosted and not s1_waiting:
+                boosted = False
 
         def flush_backup(now: float) -> None:
             while backup_store and (self.kf is None or s2_occupancy() < self.kf):
@@ -200,39 +261,30 @@ class WaterfallSimulator:
                 c = Client(id=cid, arrival_time=now)
                 clients[cid] = c
 
-                if len(s1_busy) < self.num_servers:
-                    c.service_start_time = now
-                    s1_busy.add(cid)
-                    schedule(now + rng.exponential(1.0 / self.mu_exec), "s1_departure", cid, stage=1)
-                else:
-                    s1_waiting.append(cid)
+                s1_waiting.append(cid)
+                rebalance_s1(now)
 
             elif event.type == "s1_departure":
                 cid = event.client_id
                 if cid not in s1_busy:
                     continue
                 s1_busy.discard(cid)
-
-                if s1_waiting:
-                    ncid = s1_waiting.pop(0)
-                    clients[ncid].service_start_time = now
-                    s1_busy.add(ncid)
-                    schedule(now + rng.exponential(1.0 / self.mu_exec), "s1_departure", ncid, stage=1)
+                rebalance_s1(now)
 
                 do_backup = self.backup_prob > 0.0 and rng.random() < self.backup_prob
+                store_has_room = (
+                    self.backup_capacity is None
+                    or len(backup_store) < self.backup_capacity
+                )
 
-                if do_backup:
-                    if self.kf is None or s2_occupancy() < self.kf:
-                        _admit_to_s2(now, cid)
-                    else:
-                        backup_store.append(cid)
+                if self.kf is None or s2_occupancy() < self.kf:
+                    _admit_to_s2(now, cid)
+                elif do_backup and store_has_room:
+                    backup_store.append(cid)
                 else:
-                    if self.kf is None or s2_occupancy() < self.kf:
-                        _admit_to_s2(now, cid)
-                    else:
-                        result.blank_count += 1
-                        clients[cid].departure_time = now
-                        result.clients.append(clients[cid])
+                    result.blank_count += 1
+                    clients[cid].departure_time = now
+                    result.clients.append(clients[cid])
 
             elif event.type == "s2_departure":
                 cid = event.client_id
@@ -251,7 +303,8 @@ class WaterfallSimulator:
 
         accumulate(duration)
         result.mean_n = area_n / duration
-        result.server_utilization = (area_s1_busy / duration) / self.num_servers
+        result.mean_queue_length = area_queue / duration
+        result.server_utilization = area_s1_busy / area_s1_capacity
 
         for c in clients.values():
             if c.departure_time is None and not c.rejected:

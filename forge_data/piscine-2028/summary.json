@@ -1,0 +1,382 @@
+{
+ "window": {
+  "start": "2025-09-22T00:00:00+00:00",
+  "end": "2025-12-01T00:00:00+00:00",
+  "arrivals_bucket": "5m"
+ },
+ "outcomes": {
+  "pushes": 192510,
+  "pipelines": 196601,
+  "pipelines_retried": 1813,
+  "pipelines_rerun": 6521,
+  "submissions_graded": 190080,
+  "pipeline_status": {
+   "ENDED": 196448,
+   "FAILED": 153
+  },
+  "submission_status": {
+   "SUCCEEDED": 190073,
+   "ERROR": 2429,
+   "PROCESSING": 7,
+   "IDLE": 1
+  },
+  "submission_errors": {
+   "QUOTA_EXCEEDED": 1384,
+   "MAX_IN_FLIGHT_EXCEEDED": 944,
+   "DUPLICATED": 64,
+   "NOT_ACCESSIBLE": 37
+  }
+ },
+ "peaks": {
+  "pushes_per_bucket": {
+   "value": 465,
+   "at": "2025-09-29T11:35:00+00:00"
+  },
+  "queued_per_bucket": {
+   "value": 429,
+   "at": "2025-09-29T11:45:00+00:00"
+  }
+ },
+ "durations": {
+  "push_to_queue_s": {
+   "stats": {
+    "n": 190078,
+    "mean": 61.182,
+    "min": 1.75,
+    "max": 73208.589,
+    "p10": 3.962,
+    "p25": 4.89,
+    "p50": 6.21,
+    "p75": 8.401,
+    "p90": 15.451,
+    "p95": 119.051,
+    "p99": 1582.174
+   },
+   "histogram": [
+    {
+     "lo": 0,
+     "hi": 0.1,
+     "count": 0
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.25,
+     "count": 0
+    },
+    {
+     "lo": 0.25,
+     "hi": 0.5,
+     "count": 0
+    },
+    {
+     "lo": 0.5,
+     "hi": 1,
+     "count": 0
+    },
+    {
+     "lo": 1,
+     "hi": 2,
+     "count": 45
+    },
+    {
+     "lo": 2,
+     "hi": 3,
+     "count": 3712
+    },
+    {
+     "lo": 3,
+     "hi": 5,
+     "count": 47704
+    },
+    {
+     "lo": 5,
+     "hi": 7.5,
+     "count": 77053
+    },
+    {
+     "lo": 7.5,
+     "hi": 10,
+     "count": 27884
+    },
+    {
+     "lo": 10,
+     "hi": 15,
+     "count": 14151
+    },
+    {
+     "lo": 15,
+     "hi": 20,
+     "count": 3674
+    },
+    {
+     "lo": 20,
+     "hi": 30,
+     "count": 1972
+    },
+    {
+     "lo": 30,
+     "hi": 45,
+     "count": 786
+    },
+    {
+     "lo": 45,
+     "hi": 60,
+     "count": 504
+    },
+    {
+     "lo": 60,
+     "hi": 90,
+     "count": 1126
+    },
+    {
+     "lo": 90,
+     "hi": 120,
+     "count": 2024
+    },
+    {
+     "lo": 120,
+     "hi": 180,
+     "count": 2429
+    },
+    {
+     "lo": 180,
+     "hi": 300,
+     "count": 2308
+    },
+    {
+     "lo": 300,
+     "hi": 600,
+     "count": 1302
+    },
+    {
+     "lo": 600,
+     "hi": 1200,
+     "count": 1147
+    },
+    {
+     "lo": 1200,
+     "hi": 3600,
+     "count": 1382
+    },
+    {
+     "lo": 3600,
+     "hi": null,
+     "count": 875
+    }
+   ]
+  },
+  "testsuite_s": {
+   "stats": {
+    "n": 189215,
+    "mean": 62.631,
+    "min": 0.0,
+    "max": 7195.0,
+    "p10": 0.0,
+    "p25": 0.005,
+    "p50": 0.057,
+    "p75": 15.0,
+    "p90": 120.189,
+    "p95": 333.0,
+    "p99": 1157.86
+   },
+   "histogram": [
+    {
+     "lo": 0,
+     "hi": 0.1,
+     "count": 98726
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.25,
+     "count": 10922
+    },
+    {
+     "lo": 0.25,
+     "hi": 0.5,
+     "count": 12478
+    },
+    {
+     "lo": 0.5,
+     "hi": 1,
+     "count": 7973
+    },
+    {
+     "lo": 1,
+     "hi": 2,
+     "count": 2940
+    },
+    {
+     "lo": 2,
+     "hi": 3,
+     "count": 400
+    },
+    {
+     "lo": 3,
+     "hi": 5,
+     "count": 2021
+    },
+    {
+     "lo": 5,
+     "hi": 7.5,
+     "count": 1234
+    },
+    {
+     "lo": 7.5,
+     "hi": 10,
+     "count": 1094
+    },
+    {
+     "lo": 10,
+     "hi": 15,
+     "count": 3796
+    },
+    {
+     "lo": 15,
+     "hi": 20,
+     "count": 6386
+    },
+    {
+     "lo": 20,
+     "hi": 30,
+     "count": 2463
+    },
+    {
+     "lo": 30,
+     "hi": 45,
+     "count": 4994
+    },
+    {
+     "lo": 45,
+     "hi": 60,
+     "count": 4212
+    },
+    {
+     "lo": 60,
+     "hi": 90,
+     "count": 5350
+    },
+    {
+     "lo": 90,
+     "hi": 120,
+     "count": 5173
+    },
+    {
+     "lo": 120,
+     "hi": 180,
+     "count": 5354
+    },
+    {
+     "lo": 180,
+     "hi": 300,
+     "count": 3368
+    },
+    {
+     "lo": 300,
+     "hi": 600,
+     "count": 5159
+    },
+    {
+     "lo": 600,
+     "hi": 1200,
+     "count": 3333
+    },
+    {
+     "lo": 1200,
+     "hi": 3600,
+     "count": 1650
+    },
+    {
+     "lo": 3600,
+     "hi": null,
+     "count": 189
+    }
+   ]
+  }
+ },
+ "job_sizes": [
+  {
+   "cpus": 2,
+   "memory_mb": 2048,
+   "pipelines": 148561,
+   "jobs_per_worker": 3
+  },
+  {
+   "cpus": 1,
+   "memory_mb": 1024,
+   "pipelines": 36704,
+   "jobs_per_worker": 7
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 3072,
+   "pipelines": 6148,
+   "jobs_per_worker": 2
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 1280,
+   "pipelines": 2626,
+   "jobs_per_worker": 2
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 2048,
+   "pipelines": 2562,
+   "jobs_per_worker": 2
+  }
+ ],
+ "limits": [
+  {
+   "limit": 1,
+   "limit_type": "SUBMISSION",
+   "max_in_flight": 1,
+   "submission_definitions": 7824
+  },
+  {
+   "limit": 3,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 3742
+  },
+  {
+   "limit": 1,
+   "limit_type": "HOUR",
+   "max_in_flight": 1,
+   "submission_definitions": 892
+  },
+  {
+   "limit": 1,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 783
+  },
+  {
+   "limit": 10,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 222
+  },
+  {
+   "limit": 5,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 128
+  },
+  {
+   "limit": 10,
+   "limit_type": "SUBMISSION",
+   "max_in_flight": 3,
+   "submission_definitions": 67
+  },
+  {
+   "limit": 10,
+   "limit_type": "SUBMISSION",
+   "max_in_flight": 1,
+   "submission_definitions": 7
+  }
+ ],
+ "activity_uris": [
+  "epita-ing-assistants-acu/piscine-2028-ing1",
+  "epita-ing-assistants-acu/piscine-2028-app-ing1"
+ ]
+}

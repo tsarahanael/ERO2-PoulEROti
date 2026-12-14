@@ -1,0 +1,84 @@
+{
+ "generated_at": "2026-12-03T23:30:20+00:00",
+ "infrastructure": {
+  "vcpus_per_worker": 8,
+  "ram_mb_per_worker": 8192,
+  "usable_ram_mb_per_worker": 7168,
+  "cloud_hypervisors": 38,
+  "cloud_control_nodes": 3,
+  "cloud_as_of": "2026-04-30",
+  "flavor": "CRI.maas-m2.large",
+  "scheduler_replicas": 1
+ },
+ "min_bucket_count": 5,
+ "periods": [
+  {
+   "key": "piscine-2026",
+   "label": "Piscine C/UNIX ING1 2026",
+   "files": {
+    "arrivals": "piscine-2026/arrivals.csv",
+    "queue_hourly": "piscine-2026/queue_hourly.csv",
+    "workers_daily": "piscine-2026/workers_daily.csv",
+    "summary": "piscine-2026/summary.json"
+   }
+  },
+  {
+   "key": "annee-2025-2026",
+   "label": "Année universitaire 2025-2026",
+   "files": {
+    "arrivals": "annee-2025-2026/arrivals.csv",
+    "queue_hourly": "annee-2025-2026/queue_hourly.csv",
+    "workers_daily": "annee-2025-2026/workers_daily.csv",
+    "summary": "annee-2025-2026/summary.json"
+   }
+  }
+ ],
+ "activities": [
+  {
+   "key": "piscine-2029",
+   "label": "Piscine C/UNIX 2026 (promo 2029)",
+   "uris": [
+    "epita-ing-assistants-acu/piscine-grand-bain-2029-ing1",
+    "epita-ing-assistants-acu/piscine-petit-bain-2029-ing1",
+    "epita-ing-assistants-acu/piscine-grand-bain-2029-app-ing1",
+    "epita-ing-assistants-acu/piscine-petit-bain-2029-app-ing1"
+   ],
+   "files": {
+    "arrivals": "piscine-2029/arrivals.csv",
+    "queue_hourly": "piscine-2029/queue_hourly.csv",
+    "workers_daily": "piscine-2029/workers_daily.csv",
+    "summary": "piscine-2029/summary.json",
+    "durations": "piscine-2029/durations.csv"
+   }
+  },
+  {
+   "key": "piscine-2028",
+   "label": "Piscine C/UNIX 2025 (promo 2028)",
+   "uris": [
+    "epita-ing-assistants-acu/piscine-2028-ing1",
+    "epita-ing-assistants-acu/piscine-2028-app-ing1"
+   ],
+   "files": {
+    "arrivals": "piscine-2028/arrivals.csv",
+    "queue_hourly": "piscine-2028/queue_hourly.csv",
+    "workers_daily": "piscine-2028/workers_daily.csv",
+    "summary": "piscine-2028/summary.json",
+    "durations": "piscine-2028/durations.csv"
+   }
+  },
+  {
+   "key": "prog-101-p-03-2031",
+   "label": "PROG-101-P-03-2031 « deeper » (TP de sup, octobre 2026)",
+   "uris": [
+    "epita-prepa-computer-science/prog-101-p-03-2031"
+   ],
+   "files": {
+    "arrivals": "prog-101-p-03-2031/arrivals.csv",
+    "queue_hourly": "prog-101-p-03-2031/queue_hourly.csv",
+    "workers_daily": "prog-101-p-03-2031/workers_daily.csv",
+    "summary": "prog-101-p-03-2031/summary.json",
+    "durations": "prog-101-p-03-2031/durations.csv"
+   }
+  }
+ ]
+}

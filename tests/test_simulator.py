@@ -1,4 +1,4 @@
-"""Tests for ero2.simulator — MMKSimulator."""
+"""Tests for ero2.simulator - MMKSimulator."""
 
 import math
 

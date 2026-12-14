@@ -31,6 +31,7 @@ class MonteCarloSummary:
     mean_rejection_rate: float = 0.0
     mean_blank_rate: float = 0.0
     mean_utilization: float = 0.0
+    mean_queue_length: float = 0.0
 
     def to_statistics(self) -> Statistics:
         return Statistics(
@@ -39,6 +40,7 @@ class MonteCarloSummary:
             rejection_rate=self.mean_rejection_rate,
             blank_rate=self.mean_blank_rate,
             server_utilization=self.mean_utilization,
+            mean_queue_length=self.mean_queue_length,
             ci_low=self.ci_low,
             ci_high=self.ci_high,
         )
@@ -58,7 +60,7 @@ class CRNResult:
 
     @property
     def significant(self) -> bool:
-        """True when 0 ∉ CI₉₅%(Δ) — difference is statistically significant."""
+        """True when 0 ∉ CI₉₅%(Δ) - difference is statistically significant."""
         return not (self.ci_low <= 0.0 <= self.ci_high)
 
 
@@ -106,6 +108,7 @@ def run_monte_carlo(
         mean_rejection_rate=float(np.mean([s.rejection_rate for s in replications])),
         mean_blank_rate=float(np.mean([s.blank_rate for s in replications])),
         mean_utilization=float(np.mean([s.server_utilization for s in replications])),
+        mean_queue_length=float(np.mean([s.mean_queue_length for s in replications])),
     )
 
 

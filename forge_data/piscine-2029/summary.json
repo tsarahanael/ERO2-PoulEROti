@@ -1,0 +1,398 @@
+{
+ "window": {
+  "start": "2026-08-24T00:00:00+00:00",
+  "end": "2026-09-28T00:00:00+00:00",
+  "arrivals_bucket": "5m"
+ },
+ "outcomes": {
+  "pushes": 135527,
+  "pipelines": 139213,
+  "pipelines_retried": 2803,
+  "pipelines_rerun": 4919,
+  "submissions_graded": 134144,
+  "pipeline_status": {
+   "ENDED": 139128,
+   "FAILED": 83,
+   "RUNNING": 1,
+   "CANCELLED": 1
+  },
+  "submission_status": {
+   "SUCCEEDED": 134138,
+   "ERROR": 1272,
+   "PROCESSING": 113,
+   "IDLE": 4
+  },
+  "submission_errors": {
+   "QUOTA_EXCEEDED": 805,
+   "MAX_IN_FLIGHT_EXCEEDED": 426,
+   "DUPLICATED": 23,
+   "REPOSITORY_TOO_BIG": 12,
+   "JOB_ERROR": 6
+  }
+ },
+ "peaks": {
+  "pushes_per_bucket": {
+   "value": 691,
+   "at": "2026-09-08T11:30:00+00:00"
+  },
+  "queued_per_bucket": {
+   "value": 651,
+   "at": "2026-09-08T11:45:00+00:00"
+  },
+  "queue": {
+   "value": 1775.0,
+   "at": "2026-09-21T17:00:00+00:00"
+  },
+  "running": {
+   "value": 51.0,
+   "at": "2026-09-11T00:00:00+00:00"
+  }
+ },
+ "durations": {
+  "push_to_queue_s": {
+   "stats": {
+    "n": 133898,
+    "mean": 1103.298,
+    "min": 1.678,
+    "max": 86394.07,
+    "p10": 4.256,
+    "p25": 5.427,
+    "p50": 7.129,
+    "p75": 9.528,
+    "p90": 13.991,
+    "p95": 40.0,
+    "p99": 69684.626
+   },
+   "histogram": [
+    {
+     "lo": 0,
+     "hi": 0.1,
+     "count": 0
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.25,
+     "count": 0
+    },
+    {
+     "lo": 0.25,
+     "hi": 0.5,
+     "count": 0
+    },
+    {
+     "lo": 0.5,
+     "hi": 1,
+     "count": 0
+    },
+    {
+     "lo": 1,
+     "hi": 2,
+     "count": 93
+    },
+    {
+     "lo": 2,
+     "hi": 3,
+     "count": 2556
+    },
+    {
+     "lo": 3,
+     "hi": 5,
+     "count": 22773
+    },
+    {
+     "lo": 5,
+     "hi": 7.5,
+     "count": 48017
+    },
+    {
+     "lo": 7.5,
+     "hi": 10,
+     "count": 31063
+    },
+    {
+     "lo": 10,
+     "hi": 15,
+     "count": 17371
+    },
+    {
+     "lo": 15,
+     "hi": 20,
+     "count": 3107
+    },
+    {
+     "lo": 20,
+     "hi": 30,
+     "count": 1662
+    },
+    {
+     "lo": 30,
+     "hi": 45,
+     "count": 750
+    },
+    {
+     "lo": 45,
+     "hi": 60,
+     "count": 393
+    },
+    {
+     "lo": 60,
+     "hi": 90,
+     "count": 433
+    },
+    {
+     "lo": 90,
+     "hi": 120,
+     "count": 267
+    },
+    {
+     "lo": 120,
+     "hi": 180,
+     "count": 445
+    },
+    {
+     "lo": 180,
+     "hi": 300,
+     "count": 1613
+    },
+    {
+     "lo": 300,
+     "hi": 600,
+     "count": 402
+    },
+    {
+     "lo": 600,
+     "hi": 1200,
+     "count": 3
+    },
+    {
+     "lo": 1200,
+     "hi": 3600,
+     "count": 8
+    },
+    {
+     "lo": 3600,
+     "hi": null,
+     "count": 2942
+    }
+   ]
+  },
+  "testsuite_s": {
+   "stats": {
+    "n": 134125,
+    "mean": 45.565,
+    "min": 0.0,
+    "max": 7153.0,
+    "p10": 0.0,
+    "p25": 0.001,
+    "p50": 0.011,
+    "p75": 2.0,
+    "p90": 67.0,
+    "p95": 142.0,
+    "p99": 1135.0
+   },
+   "histogram": [
+    {
+     "lo": 0,
+     "hi": 0.1,
+     "count": 86836
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.25,
+     "count": 5408
+    },
+    {
+     "lo": 0.25,
+     "hi": 0.5,
+     "count": 3910
+    },
+    {
+     "lo": 0.5,
+     "hi": 1,
+     "count": 1948
+    },
+    {
+     "lo": 1,
+     "hi": 2,
+     "count": 2037
+    },
+    {
+     "lo": 2,
+     "hi": 3,
+     "count": 920
+    },
+    {
+     "lo": 3,
+     "hi": 5,
+     "count": 3250
+    },
+    {
+     "lo": 5,
+     "hi": 7.5,
+     "count": 1287
+    },
+    {
+     "lo": 7.5,
+     "hi": 10,
+     "count": 801
+    },
+    {
+     "lo": 10,
+     "hi": 15,
+     "count": 2646
+    },
+    {
+     "lo": 15,
+     "hi": 20,
+     "count": 4143
+    },
+    {
+     "lo": 20,
+     "hi": 30,
+     "count": 1605
+    },
+    {
+     "lo": 30,
+     "hi": 45,
+     "count": 2949
+    },
+    {
+     "lo": 45,
+     "hi": 60,
+     "count": 2296
+    },
+    {
+     "lo": 60,
+     "hi": 90,
+     "count": 2584
+    },
+    {
+     "lo": 90,
+     "hi": 120,
+     "count": 3236
+    },
+    {
+     "lo": 120,
+     "hi": 180,
+     "count": 2413
+    },
+    {
+     "lo": 180,
+     "hi": 300,
+     "count": 1363
+    },
+    {
+     "lo": 300,
+     "hi": 600,
+     "count": 1594
+    },
+    {
+     "lo": 600,
+     "hi": 1200,
+     "count": 1711
+    },
+    {
+     "lo": 1200,
+     "hi": 3600,
+     "count": 1121
+    },
+    {
+     "lo": 3600,
+     "hi": null,
+     "count": 67
+    }
+   ]
+  }
+ },
+ "job_sizes": [
+  {
+   "cpus": 2,
+   "memory_mb": 2048,
+   "pipelines": 109150,
+   "jobs_per_worker": 3
+  },
+  {
+   "cpus": 1,
+   "memory_mb": 1024,
+   "pipelines": 21425,
+   "jobs_per_worker": 7
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 3072,
+   "pipelines": 7320,
+   "jobs_per_worker": 2
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 1280,
+   "pipelines": 1080,
+   "jobs_per_worker": 2
+  },
+  {
+   "cpus": 3,
+   "memory_mb": 2048,
+   "pipelines": 238,
+   "jobs_per_worker": 2
+  }
+ ],
+ "little": {
+  "hours": 431,
+  "arrivals": 117860,
+  "mean_wait_s": 58.92,
+  "mean_run_s": 17.08,
+  "mean_queue": 4.48,
+  "mean_running": 1.3,
+  "stuck_running": [
+   2,
+   2
+  ],
+  "mean_workers_cpu": 0.343
+ },
+ "thanos_coverage_hours": 431,
+ "window_hours": 840,
+ "limits": [
+  {
+   "limit": 3,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 2967
+  },
+  {
+   "limit": 1,
+   "limit_type": "HOUR",
+   "max_in_flight": 1,
+   "submission_definitions": 269
+  },
+  {
+   "limit": 100,
+   "limit_type": "HOUR",
+   "max_in_flight": 5,
+   "submission_definitions": 100
+  },
+  {
+   "limit": 10,
+   "limit_type": "HOUR_ROLLING",
+   "max_in_flight": 1,
+   "submission_definitions": 88
+  },
+  {
+   "limit": 100,
+   "limit_type": "HOUR",
+   "max_in_flight": 1,
+   "submission_definitions": 58
+  },
+  {
+   "limit": 4,
+   "limit_type": "DAY",
+   "max_in_flight": 1,
+   "submission_definitions": 2
+  }
+ ],
+ "activity_uris": [
+  "epita-ing-assistants-acu/piscine-grand-bain-2029-ing1",
+  "epita-ing-assistants-acu/piscine-petit-bain-2029-ing1",
+  "epita-ing-assistants-acu/piscine-grand-bain-2029-app-ing1",
+  "epita-ing-assistants-acu/piscine-petit-bain-2029-app-ing1"
+ ]
+}

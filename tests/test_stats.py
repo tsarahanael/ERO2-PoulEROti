@@ -1,4 +1,4 @@
-"""Tests for ero2.stats — CI, Cohen's d, Gini, Jain, Little's Law."""
+"""Tests for ero2.stats - CI, Cohen's d, Gini, Jain, Little's Law."""
 
 import math
 

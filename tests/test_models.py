@@ -1,4 +1,4 @@
-"""Tests for ero2.models — Event, Client, Statistics."""
+"""Tests for ero2.models - Event, Client, Statistics."""
 
 import pytest
 from ero2.models import Client, Event, Statistics
@@ -74,3 +74,9 @@ class TestStatistics:
         assert s.ci_low == pytest.approx(0.0)
         assert s.ci_high == pytest.approx(0.0)
         assert s.cohen_d is None
+
+
+def test_statistics_queue_length_defaults_to_zero():
+    st = Statistics(mean_sojourn=1.0, variance_sojourn=0.1, rejection_rate=0.0,
+                    blank_rate=0.0, server_utilization=0.5)
+    assert st.mean_queue_length == 0.0

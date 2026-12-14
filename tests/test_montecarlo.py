@@ -1,4 +1,4 @@
-"""Tests for ero2.montecarlo — run_monte_carlo and run_crn."""
+"""Tests for ero2.montecarlo - run_monte_carlo and run_crn."""
 
 import numpy as np
 import pytest
@@ -107,3 +107,16 @@ class TestRunCRN:
         sim = MMKSimulator(lambda_=0.5, mu=1.0)
         with pytest.raises(ValueError):
             run_crn(sim, sim, DURATION, B=1)
+
+
+class TestMonteCarloQueueLength:
+    def test_mean_queue_length_aggregated(self):
+        from ero2.waterfall import WaterfallSimulator
+
+        sim = WaterfallSimulator(lambda_=1.5, mu_exec=1.0, num_servers=2,
+                                 mu_dispatch=50.0)
+        mc = run_monte_carlo(sim, duration=2_000, B=5, base_seed=0)
+        per_rep = [s.mean_queue_length for s in mc.replications]
+        assert mc.mean_queue_length > 0.0
+        assert mc.mean_queue_length == pytest.approx(sum(per_rep) / len(per_rep))
+        assert mc.to_statistics().mean_queue_length == pytest.approx(mc.mean_queue_length)
